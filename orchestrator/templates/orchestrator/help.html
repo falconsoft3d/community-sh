@@ -110,6 +110,7 @@ updates its section here (and the index) in the same commit.
                         <ul>
                             <li>Un <em>push</em> a la rama de cualquiera de sus repositorios actualiza todas las instancias en marcha que usan ese repositorio y rama (basta un webhook por repositorio). Botón «Crear webhook en GitHub» o URL y secreto para añadirlo a mano.</li>
                             <li>Además, cada día desde las 02:00 UTC el worker hace pull de todas ellas. Solo se reinicia Odoo (o se hace -u all) si cambió algún commit o la configuración.</li>
+                            <li>Después de reiniciar, el panel comprueba que Odoo vuelve a responder con su base de datos. Si no arranca (por ejemplo, un commit de odoo/enterprise que necesita una imagen de Odoo más nueva), vuelve cada repositorio al commit anterior, reinicia Odoo y la tarea falla con el motivo. Esos commits no se vuelven a traer en las actualizaciones automáticas hasta que haya uno nuevo.</li>
                         </ul>
                     </li>
                     <li><strong>Instalar un módulo</strong> por su nombre técnico (o «Instalar el tema Community SH») en todas las bases, con opción de actualizar (-u). Si falla, la base queda como estaba.</li>

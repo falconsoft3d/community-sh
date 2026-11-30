@@ -109,11 +109,90 @@ class OperationsMixin:
         if only_if_changed and not self.changed:
             notes.append('Sin cambios desde la última actualización: Odoo no se reinicia')
             return notes
+        broken = self._known_broken(instance)
+        if only_if_changed and broken and self._heads(self._code_state(workspace_path)) == broken:
+            # this very code already stopped Odoo in an earlier automatic update: stay on what works
+            self._roll_back(workspace_path, before)
+            notes.append('Esta versión del código ya impidió arrancar Odoo en una actualización anterior: se mantienen '
+                         'los commits que funcionan (actualiza la imagen de Odoo o espera a un commit nuevo)')
+            self.changed = False
+            return notes
         if update_all:
             notes += self.update_all_modules(instance)
         progress(90, 'Reiniciando Odoo para cargar el código')
         self.restart_instance(instance)
+        progress(95, 'Comprobando que Odoo arranca con el código nuevo')
+        ok, error = self._odoo_starts(instance)
+        if not ok:
+            self._remember_broken(instance, self._heads(self._code_state(workspace_path)))
+            rolled = self._roll_back(workspace_path, before)
+            self.restart_instance(instance)
+            back, error_back = self._odoo_starts(instance)
+            raise Exception(
+                f'Odoo no arrancaba con el código nuevo ({error}). Vuelta a los commits anteriores: '
+                f"{', '.join(rolled) or 'ninguno'}; "
+                + ('Odoo responde de nuevo.' if back else f'Odoo sigue sin responder ({error_back}).')
+                + ' Las próximas actualizaciones automáticas no volverán a traer estos commits.')
         return notes
+
+    # An update that stops Odoo (e.g. an odoo/enterprise commit that needs a newer Odoo image than the instance's)
+    # is undone on the spot and remembered, so the nightly pass doesn't break the instance again every night.
+    START_TIMEOUT_SECONDS = 240
+
+    @staticmethod
+    def _heads(state):
+        """Only the commits of a _code_state (keyed by folder path), not the config files."""
+        return {key: value for key, value in state.items() if os.path.isabs(key)}
+
+    def _odoo_starts(self, instance):
+        """(True, '') once Odoo answers its login page (which loads the database: a module that can't be imported
+        answers 500 on every page), (False, error) after START_TIMEOUT_SECONDS or three 500s in a row."""
+        import time
+        from .health import probe
+        deadline = time.monotonic() + self.START_TIMEOUT_SECONDS
+        errors_500, error = 0, ''
+        while time.monotonic() < deadline:
+            ok, _ms, error = probe(instance)
+            if ok:
+                return True, ''
+            if error.startswith('HTTP 5'):
+                errors_500 += 1
+                if errors_500 >= 3:
+                    break
+            time.sleep(5)
+        return False, error or 'sin respuesta'
+
+    @classmethod
+    def _roll_back(cls, workspace_path, before):
+        """Every repository folder back to the commit it had before the update. Returns the folders moved."""
+        rolled = []
+        for folder, sha in cls._heads(before).items():
+            try:
+                repo = git.Repo(folder)
+                if repo.head.commit.hexsha == sha:
+                    continue
+                try:
+                    repo.git.reset('--hard', sha)
+                except git.exc.GitCommandError:
+                    # shallow clone without that commit any more
+                    repo.git.fetch('origin', sha, depth=1)
+                    repo.git.reset('--hard', sha)
+                rolled.append(f'{os.path.basename(folder)} {sha[:7]}')
+            except Exception as e:
+                print(f'Roll back of {folder} failed: {e}')
+        return rolled
+
+    @staticmethod
+    def _broken_key(instance):
+        return f'pull-broken:{instance.pk}'
+
+    def _known_broken(self, instance):
+        from django.core.cache import cache
+        return cache.get(self._broken_key(instance))
+
+    def _remember_broken(self, instance, heads):
+        from django.core.cache import cache
+        cache.set(self._broken_key(instance), heads, 60 * 86400)
 
     def update_all_modules(self, instance):
         """`odoo -u all --stop-after-init` on each database of the instance. Returns notes for the task log."""

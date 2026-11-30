@@ -1,6 +1,10 @@
 # Changelog
 
-Versión actual: **1.0.116**. Cada commit o mejora sube el número de parche (1.0.1 → 1.0.2 → …).
+Versión actual: **1.0.117**. Cada commit o mejora sube el número de parche (1.0.1 → 1.0.2 → …).
+
+## 1.0.117 — 2026-11-30
+
+- Actualización automática segura: tras cada pull (push, pasada diaria o a mano) el panel comprueba que Odoo vuelve a responder con su base de datos (hasta 4 minutos; tres errores 500 seguidos = no arranca). Si no arranca, vuelve cada repositorio al commit que tenía antes, reinicia Odoo y la tarea falla explicando qué pasó. Esos commits se recuerdan 60 días: las siguientes actualizaciones automáticas no los vuelven a traer hasta que haya uno nuevo. Motivo: el 30/11 la pasada de las 02:00 bajó un commit de odoo/enterprise 20.0 que necesita una imagen de Odoo más nueva que la de la instancia, y canexel20 y nominave20 se quedaron con «Internal Server Error» hasta la mañana. Explicado en la Ayuda.
 
 ## 1.0.116 — 2026-11-28
 

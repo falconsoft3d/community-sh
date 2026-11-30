@@ -110,6 +110,7 @@ its section here and in help.html (and the index in views/public.py) in the same
                         <ul>
                             <li>A <em>push</em> to the branch of any of its repositories updates every running instance that uses that repository and branch (one webhook per repository is enough). «Create webhook on GitHub» button, or a URL and secret to add it by hand.</li>
                             <li>Also, every day from 02:00 UTC the worker pulls all of them. Odoo is only restarted (or -u all run) if a commit or the configuration changed.</li>
+                            <li>After the restart, the panel checks that Odoo answers again with its database. If it doesn't start (e.g. an odoo/enterprise commit that needs a newer Odoo image), every repository goes back to its previous commit, Odoo is restarted and the task fails with the reason. Those commits are not pulled again by automatic updates until a new one arrives.</li>
                         </ul>
                     </li>
                     <li><strong>Install a module</strong> by its technical name (or «Install the Community SH theme») in every database, optionally updating it (-u). If it fails, the database stays as it was.</li>

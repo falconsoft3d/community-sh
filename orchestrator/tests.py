@@ -3344,6 +3344,7 @@ class GitHubWebhookTests(BaseTestCase):
                 mock.patch.object(service, '_sync_extra_repos', return_value=[]), \
                 mock.patch.object(service, '_write_odoo_config'), \
                 mock.patch.object(service, 'update_all_modules') as update_all, \
+                mock.patch.object(service, '_odoo_starts', return_value=(True, '')), \
                 mock.patch.object(service, 'restart_instance') as restart:
             notes = service.pull_repositories(self.instance, update_all=True, only_if_changed=True)
             self.assertFalse(service.changed)
@@ -3353,6 +3354,62 @@ class GitHubWebhookTests(BaseTestCase):
             # A manual pull restarts all the same
             service.pull_repositories(self.instance)
             restart.assert_called_once()
+
+    def _pull_service_with_repo(self, base):
+        """A DockerService whose sync moves a real git repo of the workspace from commit A to commit B."""
+        import git as gitlib
+        from .services.docker_service import DockerService
+        with mock.patch('orchestrator.services.docker_service.docker.from_env'):
+            service = DockerService()
+        folder = os.path.join(base, 'instances', self.instance.name, 'repos', 'odoo-enterprise')
+        os.makedirs(folder)
+        repo = gitlib.Repo.init(folder)
+        with repo.config_writer() as config:
+            config.set_value('user', 'name', 't')
+            config.set_value('user', 'email', 't@t')
+        repo.index.commit('A')
+        good = repo.head.commit.hexsha
+        repo.index.commit('B')
+        bad = repo.head.commit.hexsha
+        repo.git.reset('--hard', good)
+
+        def sync(*args):
+            repo.git.reset('--hard', bad)
+            return ['odoo-enterprise']
+        return service, repo, good, bad, sync
+
+    def test_pull_that_stops_odoo_is_rolled_back_and_not_pulled_again(self):
+        import tempfile
+        from django.core.cache import cache
+        with tempfile.TemporaryDirectory() as base, self.settings(BASE_DIR=base):
+            service, repo, good, bad, sync = self._pull_service_with_repo(base)
+            with mock.patch.object(service, '_clone_repo'), \
+                    mock.patch.object(service, '_sync_extra_repos', side_effect=sync), \
+                    mock.patch.object(service, '_write_odoo_config'), \
+                    mock.patch.object(service, '_odoo_starts', side_effect=[(False, 'HTTP 500'), (True, '')]), \
+                    mock.patch.object(service, 'restart_instance') as restart:
+                with self.assertRaisesMessage(Exception, 'Odoo no arrancaba con el código nuevo (HTTP 500)'):
+                    service.pull_repositories(self.instance, only_if_changed=True)
+                self.assertEqual(repo.head.commit.hexsha, good)  # back on the commit that works
+                self.assertEqual(restart.call_count, 2)
+                # next night: same broken commit upstream → stays on the good one, no restart
+                notes = service.pull_repositories(self.instance, only_if_changed=True)
+                self.assertEqual(repo.head.commit.hexsha, good)
+                self.assertEqual(restart.call_count, 2)
+                self.assertIn('ya impidió arrancar Odoo', notes[-1])
+            cache.delete(service._broken_key(self.instance))
+
+    def test_odoo_starts_waits_for_the_login_page(self):
+        from .services.docker_service import DockerService
+        with mock.patch('orchestrator.services.docker_service.docker.from_env'):
+            service = DockerService()
+        with mock.patch('time.sleep'), mock.patch('orchestrator.services.health.probe',
+                                                  side_effect=[(False, None, 'Connection refused'), (True, 30, '')]):
+            self.assertEqual(service._odoo_starts(self.instance), (True, ''))
+        with mock.patch('time.sleep'), mock.patch('orchestrator.services.health.probe',
+                                                  return_value=(False, None, 'HTTP 500')) as probe:
+            self.assertEqual(service._odoo_starts(self.instance), (False, 'HTTP 500'))
+            self.assertEqual(probe.call_count, 3)
 
     def test_unknown_instance_answers_like_a_bad_signature(self):
         response = self.client.post('/webhooks/github/99999/', b'{}', content_type='application/json',

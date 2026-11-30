@@ -3,9 +3,16 @@ Community SH version: bump the patch number (1.0.1 -> 1.0.2 ...) with every comm
 and document it here (shown in About) and in CHANGELOG.md, newest first.
 """
 
-VERSION = '1.0.116'
+VERSION = '1.0.117'
 
 CHANGELOG = [
+    {
+        'version': '1.0.117',
+        'date': '2026-11-30',
+        'notes': [
+            'Actualización automática segura: tras cada pull (push, pasada diaria o a mano) el panel comprueba que Odoo vuelve a responder con su base de datos (hasta 4 minutos; tres errores 500 seguidos = no arranca). Si no arranca, vuelve cada repositorio al commit que tenía antes, reinicia Odoo y la tarea falla explicando qué pasó. Esos commits se recuerdan 60 días: las siguientes actualizaciones automáticas no los vuelven a traer hasta que haya uno nuevo. Motivo: el 30/11 la pasada de las 02:00 bajó un commit de odoo/enterprise 20.0 que necesita una imagen de Odoo más nueva que la de la instancia, y canexel20 y nominave20 se quedaron con «Internal Server Error» hasta la mañana. Explicado en la Ayuda.',
+        ],
+    },
     {
         'version': '1.0.116',
         'date': '2026-11-28',
