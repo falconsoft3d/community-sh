@@ -518,13 +518,13 @@
                 {% endif %}
 
                 {% if can_manage %}
-                <div class="space-y-1" x-data="Object.assign(revealField('{% url 'instance-secret' object.pk 'admin' %}'), { resetting: false })">
+                <div class="space-y-1" x-data="Object.assign(revealField('{% url 'instance-secret' object.pk 'admin' %}', '{{ object.admin_login|default:"admin"|escapejs }}'), { resetting: false })">
                     <label class="text-sm font-medium leading-none">{% translate "Administrador" %}</label>
                     {% if object.admin_password %}
                     <div class="flex items-center gap-2">
                         <span class="text-sm text-muted-foreground">{% translate "Username" %}</span>
-                        <code class="text-sm text-muted-foreground flex-1 truncate">{{ object.admin_login|default:"admin" }}</code>
-                        <button type="button" onclick="navigator.clipboard.writeText('{{ object.admin_login|default:"admin"|escapejs }}')"
+                        <code class="text-sm text-muted-foreground flex-1 truncate" x-text="login">{{ object.admin_login|default:"admin" }}</code>
+                        <button type="button" @click="navigator.clipboard.writeText(login)"
                             class="inline-flex items-center justify-center rounded-md text-sm font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground h-8 w-8" title="{% translate "Copiar usuario" %}">
                             <i data-lucide="copy" class="h-3 w-3"></i>
                         </button>
@@ -1957,28 +1957,30 @@
 {% translate "No se pudo obtener" as t_fetch_failed %}
 <script>
     // Passwords aren't in the page: they're fetched when shown or copied (each time is recorded in Auditoría)
-    function revealField(url) {
+    function revealField(url, login) {
         const csrf = () => '{{ csrf_token }}';
-        // An old sign-in: the server asks to confirm the password first (reauth), then back to this page
-        const load = () => fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrf() } })
+        // An old sign-in: the server asks to confirm the password first (reauth), then back to this page.
+        // The administrator's password also brings its current login (changed in Odoo or reset after the page loaded)
+        const load = (field) => fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrf() } })
             .then(r => r.json().catch(() => ({})).then(d => {
                 if (d.reauth) { window.location.href = d.reauth; throw new Error('reauth'); }
                 if (!r.ok) throw new Error(r.status);
+                if (d.login && field) field.login = d.login;  // field: the Alpine proxy (this), so the page updates
                 return d.value;
             }));
         return {
-            show: false, value: '',
+            show: false, value: '', login: login || '',
             toggle() {
                 if (this.show) { this.show = false; return; }
-                load().then(v => { this.value = v; this.show = true; }).catch(() => alert('{{ t_fetch_failed|escapejs }}'));
+                load(this).then(v => { this.value = v; this.show = true; }).catch(() => alert('{{ t_fetch_failed|escapejs }}'));
             },
             copy() {
                 // ClipboardItem with a promise keeps the click's permission while it loads (Safari)
                 if (window.ClipboardItem && navigator.clipboard.write) {
-                    navigator.clipboard.write([new ClipboardItem({ 'text/plain': load().then(v => new Blob([v], { type: 'text/plain' })) })])
-                        .catch(() => load().then(v => navigator.clipboard.writeText(v)));
+                    navigator.clipboard.write([new ClipboardItem({ 'text/plain': load(this).then(v => new Blob([v], { type: 'text/plain' })) })])
+                        .catch(() => load(this).then(v => navigator.clipboard.writeText(v)));
                 } else {
-                    load().then(v => navigator.clipboard.writeText(v));
+                    load(this).then(v => navigator.clipboard.writeText(v));
                 }
             },
         };

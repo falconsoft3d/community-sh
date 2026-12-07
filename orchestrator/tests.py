@@ -5156,6 +5156,24 @@ class ApiDatabaseAndModuleTests(BaseTestCase):
         self.assertNotIn('admin_password', self.client.get(f'/api/instances/{instance.pk}/').json())
         self.assertIn(self.client.post(secret).status_code, (403, 404))
 
+    def test_the_administrator_login_follows_a_change_made_inside_odoo(self):
+        read = self.docker.return_value.current_admin_login
+        instance = self.alice_instance
+        instance.admin_login, instance.admin_password, instance.admin_database, instance.status = 'admin', 'SharedPass123', 'erp', 'running'
+        instance.save()
+        self.client.force_login(self.alice)
+        read.return_value = 'me@acme.com'
+        self.assertContains(self.client.get(f'/instance/{instance.pk}/'), 'me@acme.com')
+        self.assertEqual(Instance.objects.get(pk=instance.pk).admin_login, 'me@acme.com')
+        # A page older than the change: revealing the password brings the login that goes with it
+        read.return_value = 'other@acme.com'
+        data = self.client.post(reverse('instance-secret', args=[instance.pk, 'admin'])).json()
+        self.assertEqual((data['value'], data['login']), ('SharedPass123', 'other@acme.com'))
+        # Unreadable (Postgres stopped): the kept one stays
+        read.return_value = ''
+        self.client.get(f'/instance/{instance.pk}/')
+        self.assertEqual(Instance.objects.get(pk=instance.pk).admin_login, 'other@acme.com')
+
     def test_reset_admin_password_from_the_instance_page(self):
         from .task_models import Task
         from . import tasks

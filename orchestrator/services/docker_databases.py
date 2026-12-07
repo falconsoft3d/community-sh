@@ -78,6 +78,23 @@ class DatabaseMixin:
                 login = psql(database, f"SELECT login FROM res_users WHERE id = {admin_id}") or login
         return login or 'admin'
 
+    def current_admin_login(self, instance):
+        """
+        The login the Odoo administrator has now in the instance's database (changed inside Odoo, it no longer
+        matches the one the panel kept). '' when it can't be read: no database, or its Postgres stopped (not started).
+        """
+        database = instance.admin_database or instance.database_name
+        if not database:
+            return ''
+        try:
+            db_container = self.client.containers.get(f'db_{instance.name}')
+            if db_container.status != 'running':
+                return ''
+            admin_id = 2 if odoo_major(instance.odoo_version) >= 12 else 1
+            return self._psql(db_container, database, f"SELECT login FROM res_users WHERE id = {admin_id}")
+        except Exception:
+            return ''
+
     @staticmethod
     def _psql(db_container, database, sql, check=True):
         result = db_container.exec_run(['psql', '-U', 'odoo', '-d', database, '-qAtc', sql],

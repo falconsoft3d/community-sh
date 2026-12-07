@@ -1,6 +1,10 @@
 # Changelog
 
-Versión actual: **1.0.117**. Cada commit o mejora sube el número de parche (1.0.1 → 1.0.2 → …).
+Versión actual: **1.0.118**. Cada commit o mejora sube el número de parche (1.0.1 → 1.0.2 → …).
+
+## 1.0.118 — 2026-12-07
+
+- Usuario del administrador al día: la ficha de la instancia lee el usuario del administrador de su base de datos de Odoo al abrirla y al ver o copiar la contraseña, y lo guarda si cambió. Motivo: en erp20 el administrador pasó de «admin» a un email dentro de Odoo y la ficha seguía mostrando «admin»; además, una página abierta antes de restablecer la contraseña mostraba la contraseña nueva con el usuario viejo. Explicado en la Ayuda.
 
 ## 1.0.117 — 2026-11-30
 

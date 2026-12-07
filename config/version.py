@@ -3,9 +3,16 @@ Community SH version: bump the patch number (1.0.1 -> 1.0.2 ...) with every comm
 and document it here (shown in About) and in CHANGELOG.md, newest first.
 """
 
-VERSION = '1.0.117'
+VERSION = '1.0.118'
 
 CHANGELOG = [
+    {
+        'version': '1.0.118',
+        'date': '2026-12-07',
+        'notes': [
+            'Usuario del administrador al día: la ficha de la instancia lee el usuario del administrador de su base de datos de Odoo al abrirla y al ver o copiar la contraseña, y lo guarda si cambió. Motivo: en erp20 el administrador pasó de «admin» a un email dentro de Odoo y la ficha seguía mostrando «admin»; además, una página abierta antes de restablecer la contraseña mostraba la contraseña nueva con el usuario viejo. Explicado en la Ayuda.',
+        ],
+    },
     {
         'version': '1.0.117',
         'date': '2026-11-30',

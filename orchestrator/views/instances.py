@@ -100,6 +100,23 @@ class InstanceCreateView(LoginRequiredMixin, CreateView):
         return response
 
 
+def sync_admin_login(instance, service=None):
+    """
+    The administrator's login shown in the instance page, read again from its Odoo database: changed inside Odoo
+    (e.g. admin -> an email), the kept one is no longer the one to sign in with. Saved when it differs.
+    """
+    if not instance.admin_password or instance.status != 'running':
+        return instance.admin_login
+    try:
+        login = (service or DockerService(instance)).current_admin_login(instance)
+    except Exception:
+        login = ''
+    if isinstance(login, str) and login and login != instance.admin_login:
+        instance.admin_login = login
+        instance.save(update_fields=['admin_login'])
+    return instance.admin_login
+
+
 class InstanceDetailView(LoginRequiredMixin, DetailView):
     model = Instance
 
@@ -115,6 +132,8 @@ class InstanceDetailView(LoginRequiredMixin, DetailView):
         from ..backup_models import Backup
         context['backups'] = Backup.objects.filter(instance=self.object).order_by('-created_at')
         context['can_manage'] = can_manage(self.request.user, self.object)
+        if context['can_manage']:
+            sync_admin_login(self.object, service)
         from ..services.ai import get_ai_config
         context['ai_enabled'] = context['can_manage'] and get_ai_config() is not None
         context['tasks'] = list(self.object.tasks.all()[:5])
@@ -827,7 +846,11 @@ def instance_secret(request, pk, kind):
     else:
         return JsonResponse({'error': 'unknown'}, status=404)
     record(request, f'secret_{kind}_password', instance.name)
-    response = JsonResponse({'value': value})
+    data = {'value': value}
+    if kind == 'admin':
+        # The page may be older than a reset or a change inside Odoo: the login that goes with this password now
+        data['login'] = sync_admin_login(instance) or 'admin'
+    response = JsonResponse(data)
     response['Cache-Control'] = 'no-store'
     return response
 
